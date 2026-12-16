@@ -1,0 +1,92 @@
+###This code was for analysis of the RNAscope data quantified in QuPath
+# RNAscope image analysis -----
+#Load packages
+library(tidyverse)
+library(readxl)
+library(readr)
+library(reshape2)
+library(lme4)
+library(lmerTest)
+library(emmeans)
+library(ggeffects)
+
+#Analysis of C3_Iba1 staining both batches  ----------------
+data1 <- read_csv("filepath/measures/merged.csv")
+
+data2 <- read_csv("filepath/measures/merged.csv")
+
+data <- rbind(data1,data2)
+data$unique_image <- paste0(data$sample_image, "_", data$batch)
+data$unique_sample <- paste0(data$sample, "_", data$batch)
+
+#Remove images and samples of poor quality. 
+data <- data[data$unique_image != "S1_1_A",]
+data <- data[data$unique_sample != "S3_A",]
+data <- data[data$unique_sample != "S3_B",]
+
+#Start by finding the proportion of microglia that are C3+ in each image. 
+prop_data <- data |> filter(Classification %in% c("Other: Immune cells", "Immune cells")) |> count(unique_image, unique_sample,braak,batch, Classification)
+prop_data <- pivot_wider(prop_data, names_from = Classification, values_from = n, values_fill = 0)
+prop_data <- prop_data |> mutate(prop_immune_pos = `Other: Immune cells`/(`Other: Immune cells`+`Immune cells`))
+
+ggplot(data = prop_data, mapping = aes(x = unique_image, y = prop_immune_pos, colour = braak)) + geom_boxplot()+theme(axis.text.x = element_text(angle = 90, vjust = 0))
+
+#Summarise the proportion data by summing all microglia and positive microglia across all six images within a sample and then finding the proportion. 
+sum_prop_data <- prop_data |> group_by(unique_sample, braak, batch) |> summarise(across(where(is.numeric), ~sum(.x, na.rm = T)))
+sum_prop_data <- sum_prop_data |> mutate(prop_immune_pos = `Other: Immune cells`/(`Other: Immune cells`+`Immune cells`))
+
+#Take data in sum_prop_data for plotting in Prism
+
+# Within the C3+ microglia is there a difference in amount of C3 (number of spots or intensity)?
+summary_data_c3pos_micro <- data |> filter(Classification == "Other: Immune cells") |> group_by(unique_image, braak, unique_sample, batch) |> 
+  summarise(across(where(is.numeric), ~sum(.x, na.rm = T)))
+
+#Normalise data to number of cells. Combine the spot_sum data with prop_data so for each sample there is a value for total number of spots and positive microglia in each image. Then find the average number of spots per cell in each image. 
+spot_sum <- data |> filter(Classification == "Other: Immune cells") |> 
+  group_by(unique_image, unique_sample, braak, batch) |> 
+  summarise(across(where(is.numeric), ~sum(.x, na.rm = T)))
+
+spot_sum_cell_count <- left_join(spot_sum, prop_data)
+spot_sum_cell_count <-  spot_sum_cell_count |> mutate(spots_per_cell = `Subcellular: Channel 4: Num single spots`/`Other: Immune cells`)
+
+#Then find the mean of the average number of spots per cell in each image within each sample. 
+mean_spot_per_cell <- spot_sum_cell_count |> group_by(unique_sample, braak, batch) |> 
+  summarise(across(where(is.numeric), ~mean(.x, na.rm = T)))
+
+#Take data in mean_spot_per_cell for plotting in Prism
+
+# Analysis of C1QA_Iba1 staining both batches (code is essentially the same only with C1QA not C3) -------
+data1 <- read_csv("filepath/measures/merged.csv")
+
+data2 <- read_csv("filepath/measures/merged.csv")
+
+data <- rbind(data1,data2)
+data$unique_image <- paste0(data$sample_image, "_", data$batch)
+data$unique_sample <- paste0(data$sample, "_", data$batch)
+
+#Start by finding the proportion of microglia that are C1QA+ in each image. 
+prop_data <- data |> filter(Classification %in% c("Other: Immune cells", "Immune cells")) |> count(unique_image, unique_sample,braak,batch, Classification)
+prop_data <- pivot_wider(prop_data, names_from = Classification, values_from = n, values_fill = 0)
+prop_data <- prop_data |> mutate(prop_immune_pos = `Other: Immune cells`/(`Other: Immune cells`+`Immune cells`))
+
+sum_prop_data <- prop_data |> group_by(unique_sample, braak) |> summarise(across(where(is.numeric), ~sum(.x, na.rm = T)))
+sum_prop_data <- sum_prop_data |> mutate(prop_immune_pos = `Other: Immune cells`/(`Other: Immune cells`+`Immune cells`))
+
+#Take data in sum_prop_data for plotting in Prism
+
+# Within the C1QA+ microglia is there a difference in amount of C1QA (number of spots or intensity)?
+summary_data_c1qpos_micro <- data |> filter(Classification == "Other: Immune cells") |> group_by(unique_image, braak, unique_sample, batch) |> 
+  summarise(across(where(is.numeric), ~sum(.x, na.rm = T)))
+
+#Normalise data to number of cells. Combine the spot_sum data with prop_data so for each sample there is a value for total number of spots and positive microglia in each image. Then find the average number of spots per cell in each image. 
+spot_sum <- data |> filter(Classification == "Other: Immune cells") |> 
+  group_by(unique_image, unique_sample, braak, batch) |> 
+  summarise(across(where(is.numeric), ~sum(.x, na.rm = T)))
+
+spot_sum_cell_count <- left_join(spot_sum, prop_data)
+spot_sum_cell_count <-  spot_sum_cell_count |> mutate(spots_per_cell = `Subcellular: Channel 4: Num single spots`/`Other: Immune cells`)
+
+mean_spot_per_cell <- spot_sum_cell_count |> group_by(unique_sample, braak, batch) |> 
+  summarise(across(where(is.numeric), ~mean(.x, na.rm = T)))
+
+#Take data in mean_spot_per_cell for plotting in Prism
