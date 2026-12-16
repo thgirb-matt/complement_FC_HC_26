@@ -1,0 +1,28 @@
+# Trimming code
+
+#!/bin/bash
+#SBATCH -o trim.o        # Job output file, change this to your name
+#SBATCH -e trim.e        # Job error file, change this to your name
+#SBATCH -J trim          # Job name - change this to what makes sense!
+#SBATCH -p compute
+#SBATCH --ntasks=160            # number of parallel processes (tasks)
+#SBATCH --ntasks-per-node=40    # tasks to run per node
+#SBATCH --exclusive             # exclusive node access
+#SBATCH --account=scwXXXX       # This is my job account
+#SBATCH --mail-type=all
+#SBATCH --mail-user=email@address
+
+#Get to working directory
+cd /filepath/dir_with_files_to_trim
+
+#Load modules
+module purge
+module load trimgalore/0.6.6
+module load FastQC/0.12.1
+
+for sample in $(cat sample_names.txt)
+do
+        S1=$sample\_2.fastq.gz
+        S2=$sample\_3.fastq.gz
+        trim_galore -- quality 20 -- length 20 -- stringency 3 -o /filepath/dir_with_files_to_trim/trim --fastqc_args "--outdir /filepath/dir_with_files_to_trim/trimqcouts" --paired $S1 $S2  
+done
